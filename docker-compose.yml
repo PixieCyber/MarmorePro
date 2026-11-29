@@ -1,0 +1,16 @@
+# DynamoDB Local para desenvolvimento (substitui o MySQL do projeto original).
+# Uso: docker compose up -d   →   DDB_ENDPOINT=http://localhost:8000 no .env
+#      npm run db:create-table && npm run db:migrate
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    container_name: marmorepro_dynamodb
+    command: -jar DynamoDBLocal.jar -sharedDb -dbPath /data
+    ports:
+      - "8000:8000"
+    volumes:
+      - dynamodb_data:/data
+    user: root
+
+volumes:
+  dynamodb_data:

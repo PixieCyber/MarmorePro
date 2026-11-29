@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+coverage/
+.vercel/
+.DS_Store
+*.log
+.env*
+!.env.example
+migration-report-*.json
+playwright-report/
+test-results/
+
+# Dados e esquemas do sistema ORIGINAL (contêm dados de clientes/usuários de exemplo): mantenha só local ou em repositório privado
+data/
+dist-demo/

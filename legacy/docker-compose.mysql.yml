@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # MySQL Database Service
+  mysql:
+    image: mysql:8.0
+    container_name: marmoraria_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DATABASE_PASSWORD:-root_password}
+      MYSQL_DATABASE: ${DATABASE_NAME:-marmoraria_db}
+      MYSQL_USER: ${DATABASE_USER:-marmoraria_user}
+      MYSQL_PASSWORD: ${DATABASE_PASSWORD:-marmoraria_pass}
+    ports:
+      - "${DATABASE_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/migrations:/docker-entrypoint-initdb.d
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Application (Full-Stack Backend API + Frontend)
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: marmoraria_app
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_HOST: mysql
+      DATABASE_PORT: 3306
+      DATABASE_NAME: ${DATABASE_NAME:-marmoraria_db}
+      DATABASE_USER: ${DATABASE_USER:-marmoraria_user}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-marmoraria_pass}
+      JWT_SECRET: ${JWT_SECRET:-super_secret_jwt_key_marmoraria_2026}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-super_refresh_jwt_key_marmoraria_2026}
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
