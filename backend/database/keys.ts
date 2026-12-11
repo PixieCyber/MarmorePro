@@ -12,10 +12,12 @@
  * │ Material           │ C#{co}              │ MAT#{id}                  │
  * │ Acabamento         │ C#{co}              │ FIN#{id}                  │
  * │ Serviço            │ C#{co}              │ SRV#{id}                  │
+ * │ Sobra (estoque)    │ C#{co}              │ OFF#{id}                  │
  * │ Contador orçamento │ C#{co}              │ COUNTER#QUOTE#{ano}       │
  * │ Orçamento (+itens) │ C#{co}#Q#{qid}      │ META                      │
  * │ Pagamento          │ C#{co}#Q#{qid}      │ PAY#{id}                  │
  * │ Instalação         │ C#{co}#Q#{qid}      │ INST#{id}                 │
+ * │ Plano de corte     │ C#{co}#Q#{qid}      │ CUT#PLAN                  │
  * │ Histórico          │ C#{co}#Q#{qid}      │ HIST#{timestamp}#{id}     │
  * │ Auditoria          │ C#{co}#AUDIT#{AAAA-MM} │ {timestamp}#{id}       │
  * │ Unicidade e-mail   │ EMAIL#{email}       │ LOCK                      │
@@ -40,6 +42,8 @@ export const SK = {
   quoteMeta: 'META',
   payment: (id: string) => `PAY#${id}`,
   installation: (id: string) => `INST#${id}`,
+  cuttingPlan: 'CUT#PLAN',
+  offcut: (id: string) => `OFF#${id}`,
   history: (ts: string, id: string) => `HIST#${ts}#${id}`
 };
 
@@ -51,6 +55,8 @@ export const SK_PREFIX = {
   service: 'SRV#',
   payment: 'PAY#',
   installation: 'INST#',
+  cuttingPlan: 'CUT#',
+  offcut: 'OFF#',
   history: 'HIST#'
 };
 
@@ -80,6 +86,11 @@ export const gsiInstallation = (co: string, status: string, date: string, id: st
   GSI1SK: `${date}#${id}`,
   GSI2PK: `C#${co}#ISTATUS#${status}`,
   GSI2SK: `${date}#${id}`
+});
+
+export const gsiCuttingPlan = (co: string, updatedAt: string, qid: string) => ({
+  GSI1PK: `C#${co}#CUTPLANS`,
+  GSI1SK: `${updatedAt}#${qid}`
 });
 
 export const INTERNAL_ATTRS = [

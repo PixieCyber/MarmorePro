@@ -10,7 +10,8 @@ export type QuoteStatus =
   | 'CANCELADO' 
   | 'CONCLUIDO';
 
-export type PricingMethod = 'MARGIN' | 'MARKUP';
+/** MANUAL: sem lucro automático; o preço de venda de cada peça é digitado. */
+export type PricingMethod = 'MARGIN' | 'MARKUP' | 'MANUAL';
 export type FreightMode = 'FIXO' | 'POR_KM' | 'MANUAL';
 export type FreightDistribution = 'GLOBAL' | 'PECA';
 export type PricingType = 'FIXO' | 'POR_UNIDADE' | 'POR_METRO' | 'POR_M2';
@@ -101,6 +102,21 @@ export interface Material {
   active: boolean;
 }
 
+/** Sobra ou chapa avulsa guardada no estoque da marmoraria. Medidas em milímetros. */
+export interface Offcut {
+  id: string;
+  company_id: string;
+  label: string;
+  material_name?: string;
+  width_mm: number;
+  height_mm: number;
+  qty: number;
+  grain: 'horizontal' | 'vertical' | 'none';
+  notes?: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Finish {
   id: string;
   company_id: string;
@@ -128,6 +144,8 @@ export interface ItemFinishSelected {
   pricing_type: PricingType;
   price: number;
   quantity: number;
+  /** Medida realmente cobrada (m, m² ou unidades), considerando a metragem manual da peça. */
+  applied_quantity?: number;
   unit: string;
   total: number;
 }
@@ -138,6 +156,8 @@ export interface ItemServiceSelected {
   pricing_type: PricingType;
   price: number;
   quantity: number;
+  /** Medida realmente cobrada (m, m² ou unidades), considerando a metragem manual da peça. */
+  applied_quantity?: number;
   unit: string;
   total: number;
 }
@@ -156,6 +176,13 @@ export interface QuoteItem {
   total_area_m2: number;
   material_price_per_m2: number;
   manual_material_cost?: number | null;
+  /** Preço de venda da peça (total) digitado à mão; só vale no método MANUAL. */
+  /** Peça com preço manual: o lucro automático não é aplicado a ela. */
+  manual_pricing?: boolean;
+  manual_price?: number | null;
+  /** Área total (m²) e metros lineares informados à mão (null = calculado pelas medidas). */
+  manual_area_m2?: number | null;
+  manual_linear_m?: number | null;
   material_cost: number;
   finishing_cost: number;
   service_cost: number;
@@ -279,4 +306,47 @@ export interface AuditLog {
   old_data?: Record<string, unknown>;
   new_data?: Record<string, unknown>;
   created_at: string;
+}
+
+export interface CuttingPlanPiece {
+  id: string;
+  label: string;
+  /** milímetros */
+  width: number;
+  height: number;
+  qty: number;
+  rotate: boolean;
+  /** Lados com acabamento: 'top' | 'bottom' | 'left' | 'right'. */
+  edges?: string[];
+  /** Recortes: cuba, cooktop ou outro. */
+  cutouts?: { kind: string; qty: number }[];
+}
+
+export interface CuttingPlan {
+  quote_id: string;
+  quote_number?: string;
+  customer_id?: string;
+  customer_name?: string;
+  config: {
+    sheet_width_cm: number;
+    sheet_height_cm: number;
+    kerf_mm: number;
+    trim_mm: number;
+    algorithm: string;
+    /** Veio da chapa inteira: 'horizontal' (padrão), 'vertical' ou 'none'. */
+    grain?: string;
+    /** Sobras e chapas avulsas usadas antes de abrir chapa inteira. Medidas em mm. */
+    /** Posições escolhidas à mão (chave = id da peça#número). Medidas em mm. */
+    manual_layout?: Record<string, { sheet: number; x: number; y: number; rotated: boolean }>;
+    extra_sheets?: { id: string; label: string; width_mm: number; height_mm: number; qty: number; grain: string; stock_id?: string }[];
+    /** true depois de dar baixa das sobras usadas no estoque (evita baixar duas vezes). */
+    stock_deducted?: boolean;
+    /** Preço do m² da chapa inteira (R$), usado no custo do plano. */
+    price_per_m2?: number;
+  };
+  pieces: CuttingPlanPiece[];
+  sheet_count: number;
+  utilization: number;
+  created_at: string;
+  updated_at: string;
 }

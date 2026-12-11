@@ -1,9 +1,9 @@
 import React from 'react';
-import { Printer, Download, ArrowLeft, Pencil } from 'lucide-react';
+import { Printer, Download, ArrowLeft, Pencil, Scissors } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Quote, Company } from '../types';
-import { formatCurrency, formatDate, formatArea } from '../utils/formatters';
+import { formatCurrency, formatDate, formatArea, formatCustomerAddress } from '../utils/formatters';
 import { logoUrl } from '../assets';
 
 interface PrintableQuoteProps {
@@ -58,7 +58,7 @@ export const PrintableQuote: React.FC<PrintableQuoteProps> = ({ quote, company, 
     // Customer Box
     doc.setDrawColor(220, 220, 220);
     doc.setFillColor(248, 250, 252);
-    doc.rect(14, 55, 182, 26, 'FD');
+    doc.rect(14, 55, 182, 32, 'FD');
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
@@ -75,22 +75,23 @@ export const PrintableQuote: React.FC<PrintableQuoteProps> = ({ quote, company, 
     doc.text(`Data Emissão: ${formatDate(quote.issue_date)}`, 120, 67);
     doc.text(`Validade da Proposta: ${formatDate(quote.expiration_date)}`, 120, 72);
     doc.text(`Prazo de Entrega: ${quote.delivery_deadline || 'A combinar'}`, 120, 77);
+    const enderecoObra = formatCustomerAddress(quote.customer) || 'A combinar no ato da medição';
+    const linhasEndereco = doc.splitTextToSize(`Endereço da Obra: ${enderecoObra}`, 172) as string[];
+    doc.text(linhasEndereco.slice(0, 2), 18, 82.5);
 
     // Items Table
     const tableBody = (quote.items || []).map((item, index) => [
       String(index + 1).padStart(2, '0'),
       item.description,
       item.material_name || 'Granito',
-      `${item.length_cm} x ${item.width_cm} cm`,
-      formatArea(item.total_area_m2),
       String(item.quantity),
       formatCurrency(item.unit_price),
       formatCurrency(item.total_price)
     ]);
 
     autoTable(doc, {
-      startY: 85,
-      head: [['Item', 'Descrição da Peça', 'Material', 'Medidas', 'Área Total', 'Qtd', 'Vlr Unit', 'Total']],
+      startY: 91,
+      head: [['Item', 'Descrição da Peça', 'Material', 'Qtd', 'Vlr Unit', 'Total']],
       body: tableBody,
       theme: 'grid',
       headStyles: {
@@ -105,13 +106,11 @@ export const PrintableQuote: React.FC<PrintableQuoteProps> = ({ quote, company, 
       },
       columnStyles: {
         0: { cellWidth: 10, halign: 'center' },
-        1: { cellWidth: 50 },
-        2: { cellWidth: 35 },
-        3: { cellWidth: 26, halign: 'center' },
-        4: { cellWidth: 18, halign: 'right' },
-        5: { cellWidth: 10, halign: 'center' },
-        6: { cellWidth: 16, halign: 'right' },
-        7: { cellWidth: 17, halign: 'right' }
+        1: { cellWidth: 74 },
+        2: { cellWidth: 46 },
+        3: { cellWidth: 13, halign: 'center' },
+        4: { cellWidth: 21, halign: 'right' },
+        5: { cellWidth: 22, halign: 'right' }
       }
     });
 
@@ -205,6 +204,9 @@ export const PrintableQuote: React.FC<PrintableQuoteProps> = ({ quote, company, 
               <Pencil className="w-4 h-4" /> Editar
             </button>
           )}
+          <button onClick={() => navigate(`/orcamentos/${quote.id}/plano-de-corte`)} className="btn-secondary !px-3.5 !py-2 text-xs">
+            <Scissors className="w-4 h-4" /> Plano de corte
+          </button>
           <button
             onClick={handleDownloadPdf}
             className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg shadow-xs transition-colors cursor-pointer"
@@ -299,9 +301,7 @@ export const PrintableQuote: React.FC<PrintableQuoteProps> = ({ quote, company, 
             <div className="sm:col-span-2">
               <span className="text-slate-500">Endereço da Obra: </span>
               <span className="text-slate-800">
-                {quote.customer?.address 
-                  ? `${quote.customer.address}, ${quote.customer.number || ''} ${quote.customer.complement || ''} - ${quote.customer.neighborhood || ''}, ${quote.customer.city || ''}/${quote.customer.state || ''}`
-                  : 'A combinar no ato da medição'}
+                {formatCustomerAddress(quote.customer) || 'A combinar no ato da medição'}
               </span>
             </div>
             <div>
@@ -329,8 +329,8 @@ export const PrintableQuote: React.FC<PrintableQuoteProps> = ({ quote, company, 
                   <th className="py-2.5 px-3 w-10 text-center font-mono">#</th>
                   <th className="py-2.5 px-3">Descrição da Peça</th>
                   <th className="py-2.5 px-3">Material</th>
-                  <th className="py-2.5 px-3 text-center">Medidas (cm)</th>
-                  <th className="py-2.5 px-3 text-right">Área Total</th>
+                  <th className="py-2.5 px-3 text-center print:hidden">Medidas (cm)</th>
+                  <th className="py-2.5 px-3 text-right print:hidden">Área Total</th>
                   <th className="py-2.5 px-3 text-center">Qtd</th>
                   <th className="py-2.5 px-3 text-right">Unitário</th>
                   <th className="py-2.5 px-3 text-right">Total</th>
@@ -348,22 +348,22 @@ export const PrintableQuote: React.FC<PrintableQuoteProps> = ({ quote, company, 
                         <div className="flex flex-wrap gap-1 mt-1">
                           {item.finishes?.map((f, fi) => (
                             <span key={fi} className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded border border-slate-200">
-                              + {f.name} ({f.quantity} {f.unit})
+                              + {f.name} ({f.applied_quantity ?? f.quantity} {f.unit})
                             </span>
                           ))}
                           {item.services?.map((s, si) => (
                             <span key={si} className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded border border-slate-200">
-                              + {s.name} ({s.quantity} {s.unit})
+                              + {s.name} ({s.applied_quantity ?? s.quantity} {s.unit})
                             </span>
                           ))}
                         </div>
                       )}
                     </td>
                     <td className="py-2.5 px-3 font-medium text-slate-800">{item.material_name || 'Granito'}</td>
-                    <td className="py-2.5 px-3 text-center font-mono text-slate-700">
+                    <td className="py-2.5 px-3 text-center font-mono text-slate-700 print:hidden">
                       {item.length_cm} × {item.width_cm} cm
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                    <td className="py-2.5 px-3 text-right font-mono text-slate-700 print:hidden">
                       {formatArea(item.total_area_m2)}
                     </td>
                     <td className="py-2.5 px-3 text-center font-mono font-medium text-slate-900">

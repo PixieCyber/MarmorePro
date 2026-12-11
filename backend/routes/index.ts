@@ -55,6 +55,17 @@ export const routes: Route[] = [
   prot('POST', '/quotes/:id/duplicate', 'quotes:write', b.duplicateQuote),
   prot('PATCH', '/quotes/:id/status', 'quotes:status', b.updateQuoteStatus),
 
+  // Plano de corte e estoque de sobras (usam as permissões de orçamentos)
+  prot('GET', '/offcuts', 'quotes:read', b.listOffcuts),
+  prot('POST', '/offcuts', 'quotes:write', b.createOffcut),
+  prot('POST', '/offcuts/consume', 'quotes:write', b.consumeOffcuts),
+  prot('PUT', '/offcuts/:id', 'quotes:write', b.updateOffcut),
+  prot('DELETE', '/offcuts/:id', 'quotes:write', b.deleteOffcut),
+  prot('GET', '/cutting-plans', 'quotes:read', b.listCuttingPlans),
+  prot('GET', '/quotes/:id/cutting-plan', 'quotes:read', b.getCuttingPlan),
+  prot('PUT', '/quotes/:id/cutting-plan', 'quotes:write', b.saveCuttingPlan),
+  prot('DELETE', '/quotes/:id/cutting-plan', 'quotes:write', b.deleteCuttingPlan),
+
   prot('GET', '/finance/export', 'finance:read', b.exportFinance),
   prot('GET', '/finance', 'finance:read', b.finance),
   prot('PATCH', '/finance/payments/:id/status', 'payments:write', b.updatePaymentStatus),

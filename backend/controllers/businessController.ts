@@ -2,11 +2,11 @@ import { ExportService } from '../services/exportService.js';
 import { todayIso } from '../services/paymentSchedule.js';
 import { ok, type Handler } from '../core/http.js';
 import { AuditLogsRepository } from '../repositories/auditRepository.js';
-import { CatalogService, CustomerService, FinanceService, InstallationService, SettingsService } from '../services/domainServices.js';
+import { CatalogService, CuttingPlanService, CustomerService, FinanceService, InstallationService, OffcutService, SettingsService } from '../services/domainServices.js';
 import { DashboardService } from '../services/dashboardService.js';
 import { QuoteService } from '../services/quoteService.js';
 import {
-  auditQuery, calculateQuoteSchema, createCustomerSchema, createInstallationSchema, createQuoteSchema, dashboardQuery, financeQuery,
+  auditQuery, calculateQuoteSchema, createCustomerSchema, consumeOffcutsSchema, cuttingPlanSchema, listCuttingPlansQuery, listOffcutsQuery, offcutSchema, createInstallationSchema, createQuoteSchema, dashboardQuery, financeQuery,
   finishSchema, logoUploadSchema, listCatalogQuery, listCustomersQuery, listInstallationsQuery, listQuotesQuery, materialSchema, paymentStatusBody,
   quoteStatusBody, serviceSchema, updateCustomerSchema, updateInstallationSchema, updateQuoteSchema, updateSettingsSchema
 } from '../validators/schemas.js';
@@ -79,3 +79,22 @@ export const listAudit: Handler = async (ctx) => {
   const q = auditQuery.parse(ctx.query);
   return ok(await AuditLogsRepository.list(ctx.auth!.companyId, { limit: q.limit, cursor: q.cursor, entity: q.entity }));
 };
+
+// ---- plano de corte
+export const getCuttingPlan: Handler = async (ctx) => ok(await CuttingPlanService.get(ctx.auth!, ctx.params.id));
+export const saveCuttingPlan: Handler = async (ctx) => ok(await CuttingPlanService.save(ctx.auth!, ctx.params.id, cuttingPlanSchema.parse(ctx.body)));
+export const deleteCuttingPlan: Handler = async (ctx) => {
+  await CuttingPlanService.remove(ctx.auth!, ctx.params.id);
+  return ok({ message: 'Plano de corte excluído.' });
+};
+export const listCuttingPlans: Handler = async (ctx) => ok(await CuttingPlanService.list(ctx.auth!, listCuttingPlansQuery.parse(ctx.query)));
+
+// ---- estoque de sobras
+export const listOffcuts: Handler = async (ctx) => ok(await OffcutService.list(ctx.auth!, listOffcutsQuery.parse(ctx.query)));
+export const createOffcut: Handler = async (ctx) => ok(await OffcutService.create(ctx.auth!, offcutSchema.parse(ctx.body)), 201);
+export const updateOffcut: Handler = async (ctx) => ok(await OffcutService.update(ctx.auth!, ctx.params.id, offcutSchema.partial().parse(ctx.body)));
+export const deleteOffcut: Handler = async (ctx) => {
+  await OffcutService.remove(ctx.auth!, ctx.params.id);
+  return ok({ message: 'Sobra excluída com sucesso.' });
+};
+export const consumeOffcuts: Handler = async (ctx) => ok(await OffcutService.consume(ctx.auth!, consumeOffcutsSchema.parse(ctx.body).items));

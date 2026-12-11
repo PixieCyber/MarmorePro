@@ -1,5 +1,5 @@
 import type {
-  AuditLog, Company, CompanySettings, Customer, Finish, Installation, Material, Page, Quote, QuotePayment,
+  AuditLog, Company, CompanySettings, CuttingPlan, Customer, Finish, Installation, Material, Offcut, Page, Quote, QuotePayment,
   QuoteStatus, ServiceItem, User, UserRole
 } from '../types';
 
@@ -186,6 +186,18 @@ export const api = {
   duplicateQuote: (id: string) => request<Quote>(`/quotes/${id}/duplicate`, { method: 'POST' }),
   updateQuoteStatus: (id: string, status: QuoteStatus) => request<Quote>(`/quotes/${id}/status`, { method: 'PATCH', ...json({ status }) }),
   deleteQuote: (id: string) => request<{ message: string }>(`/quotes/${id}`, { method: 'DELETE' }),
+
+  // ---------------------------------------------------------------- plano de corte
+  getCuttingPlan: (quoteId: string) => request<CuttingPlan | null>(`/quotes/${quoteId}/cutting-plan`),
+  saveCuttingPlan: (quoteId: string, plan: Pick<CuttingPlan, 'config' | 'pieces' | 'sheet_count' | 'utilization'>) =>
+    request<CuttingPlan>(`/quotes/${quoteId}/cutting-plan`, { method: 'PUT', ...json(plan) }),
+  deleteCuttingPlan: (quoteId: string) => request<{ message: string }>(`/quotes/${quoteId}/cutting-plan`, { method: 'DELETE' }),
+  getOffcuts: () => fetchAll<Offcut>('/offcuts'),
+  createOffcut: (o: Omit<Offcut, 'id' | 'company_id' | 'created_at' | 'updated_at'>) => request<Offcut>('/offcuts', { method: 'POST', ...json(o) }),
+  updateOffcut: (id: string, o: Partial<Offcut>) => request<Offcut>(`/offcuts/${id}`, { method: 'PUT', ...json(o) }),
+  deleteOffcut: (id: string) => request<{ message: string }>(`/offcuts/${id}`, { method: 'DELETE' }),
+  consumeOffcuts: (items: { id: string; qty: number }[]) => request<Offcut[]>('/offcuts/consume', { method: 'POST', ...json({ items }) }),
+  getCuttingPlans: (params: { limit?: number; cursor?: string | null } = {}) => request<Page<CuttingPlan>>(`/cutting-plans${qs(params)}`),
 
   // ---------------------------------------------------------------- financeiro
   getFinance: (params: { status?: string; from?: string; to?: string; cursor?: string | null; limit?: number } = {}) =>

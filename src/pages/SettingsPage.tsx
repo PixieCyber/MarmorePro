@@ -255,7 +255,7 @@ export const SettingsPage: React.FC = () => {
               <input
                 type="number"
                 min="5"
-                max="80"
+                max="95"
                 value={settings.default_profit_margin || 35}
                 onChange={(e) => setSettings(prev => ({ ...prev, default_profit_margin: Number(e.target.value) }))}
                 className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 font-mono"
@@ -268,7 +268,7 @@ export const SettingsPage: React.FC = () => {
                 type="number"
                 step="0.05"
                 min="1.0"
-                max="4.0"
+                max="5"
                 value={settings.default_markup_factor || 1.54}
                 onChange={(e) => setSettings(prev => ({ ...prev, default_markup_factor: Number(e.target.value) }))}
                 className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 font-mono"

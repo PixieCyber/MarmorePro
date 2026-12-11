@@ -3,12 +3,13 @@ import { badRequest, conflict, notFound } from '../core/errors.js';
 import { newId, nowIso, transactWrite, tx } from '../database/ops.js';
 import type { AuthContext } from '../middleware/auth.js';
 import { AuditLogsRepository, auditTxOp } from '../repositories/auditRepository.js';
-import { CustomersRepository, FinishesRepository, MaterialsRepository, ServicesRepository } from '../repositories/catalogRepositories.js';
+import { CustomersRepository, FinishesRepository, MaterialsRepository, OffcutsRepository, ServicesRepository } from '../repositories/catalogRepositories.js';
 import { CompaniesRepository, SettingsRepository } from '../repositories/companyRepositories.js';
 import { InstallationsRepository, type InstallationRecord } from '../repositories/installationsRepository.js';
+import { CuttingPlansRepository } from '../repositories/cuttingPlansRepository.js';
 import { PaymentsRepository, type PaymentRecord } from '../repositories/paymentsRepository.js';
 import { QuotesRepository } from '../repositories/quotesRepository.js';
-import type { Company, CompanySettings, Customer, InstallationStatus, PaymentStatus } from '../types/index.js';
+import type { Company, CompanySettings, CuttingPlan, Customer, Offcut, InstallationStatus, PaymentStatus } from '../types/index.js';
 import { fromCents, toCents } from './money.js';
 import { todayIso } from './paymentSchedule.js';
 import { paymentItem } from '../repositories/paymentsRepository.js';
@@ -266,6 +267,81 @@ export const InstallationService = {
       new_data: { status: updated.status, scheduled_date: updated.scheduled_date }
     });
     return updated;
+  }
+};
+
+// ------------------------------------------------------------------ plano de corte
+export const CuttingPlanService = {
+  async get(auth: AuthContext, quoteId: string): Promise<CuttingPlan | null> {
+    const quote = await QuotesRepository.getCore(auth.companyId, quoteId);
+    if (!quote) throw notFound('Orçamento não encontrado.');
+    return (await CuttingPlansRepository.get(auth.companyId, quoteId)) ?? null;
+  },
+
+  async save(auth: AuthContext, quoteId: string, d: Pick<CuttingPlan, 'config' | 'pieces' | 'sheet_count' | 'utilization'>): Promise<CuttingPlan> {
+    const quote = await QuotesRepository.getCore(auth.companyId, quoteId);
+    if (!quote) throw notFound('Orçamento não encontrado.');
+    const existing = await CuttingPlansRepository.get(auth.companyId, quoteId);
+    const now = nowIso();
+    const plan: CuttingPlan = {
+      ...d,
+      quote_id: quote.id,
+      quote_number: quote.quote_number,
+      customer_id: quote.customer_id,
+      customer_name: quote.customer?.name,
+      created_at: existing?.created_at ?? now,
+      updated_at: now
+    };
+    await CuttingPlansRepository.put(auth.companyId, plan);
+    await audit(auth, existing ? 'PLANO_CORTE_ALTERADO' : 'PLANO_CORTE_CRIADO', 'cutting_plans', quote.id, {
+      new_data: { quote_number: quote.quote_number, sheet_count: d.sheet_count }
+    });
+    return plan;
+  },
+
+  async remove(auth: AuthContext, quoteId: string): Promise<void> {
+    const existing = await CuttingPlansRepository.get(auth.companyId, quoteId);
+    if (!existing) throw notFound('Este orçamento não tem plano de corte salvo.');
+    await CuttingPlansRepository.remove(auth.companyId, quoteId);
+    await audit(auth, 'PLANO_CORTE_EXCLUIDO', 'cutting_plans', quoteId, { old_data: { quote_number: existing.quote_number } });
+  },
+
+  list: (auth: AuthContext, o: { limit?: number; cursor?: string }) => CuttingPlansRepository.list(auth.companyId, o)
+};
+
+// ------------------------------------------------------------------ estoque de sobras
+export const OffcutService = {
+  list: (auth: AuthContext, o: { query?: string; limit?: number; cursor?: string }) => OffcutsRepository.list(auth.companyId, o),
+
+  async create(auth: AuthContext, data: Omit<Offcut, 'id' | 'company_id' | 'created_at' | 'updated_at'>) {
+    const created = await OffcutsRepository.create(auth.companyId, data);
+    await audit(auth, 'CRIACAO', 'offcuts', created.id, { new_data: { label: created.label, qty: created.qty } });
+    return created;
+  },
+
+  async update(auth: AuthContext, id: string, patch: Partial<Offcut>) {
+    const old = await OffcutsRepository.require(auth.companyId, id);
+    const updated = await OffcutsRepository.update(auth.companyId, id, patch);
+    await audit(auth, 'EDICAO', 'offcuts', id, { old_data: { label: old.label, qty: old.qty }, new_data: { label: updated.label, qty: updated.qty } });
+    return updated;
+  },
+
+  async remove(auth: AuthContext, id: string) {
+    const old = await OffcutsRepository.require(auth.companyId, id);
+    await OffcutsRepository.remove(auth.companyId, id);
+    await audit(auth, 'EXCLUSAO', 'offcuts', id, { old_data: { label: old.label } });
+  },
+
+  /** Dá baixa: tira `qty` de cada sobra usada em um plano de corte. Nunca deixa a quantidade negativa. */
+  async consume(auth: AuthContext, items: { id: string; qty: number }[]) {
+    const out: Offcut[] = [];
+    for (const it of items) {
+      const old = await OffcutsRepository.require(auth.companyId, it.id);
+      const updated = await OffcutsRepository.update(auth.companyId, it.id, { qty: Math.max(0, old.qty - it.qty) });
+      await audit(auth, 'BAIXA_ESTOQUE', 'offcuts', it.id, { old_data: { qty: old.qty }, new_data: { qty: updated.qty } });
+      out.push(updated);
+    }
+    return out;
   }
 };
 
