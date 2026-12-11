@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "db:create-table": "tsx --env-file-if-exists=.env scripts/seed/create-table.ts",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migration/migrate-json.ts",
+    "db:import-backup": "tsx --env-file-if-exists=.env scripts/migration/import-marmoraria-backup.ts",
     "db:create-admin": "tsx --env-file-if-exists=.env scripts/seed/create-admin.ts",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",

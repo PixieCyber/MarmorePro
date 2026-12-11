@@ -28,6 +28,17 @@ Preço manual por peça, metragem manual (usada em acabamentos e serviços), luc
 
 ## Não feito / pendências
 - Nada foi criado na AWS por esta mudança. Nenhum recurso novo é necessário: usa a mesma tabela.
-- Importar planos/sobras que existam hoje só no navegador do marmoraria ainda não tem script.
 - Testado com DynamoDB simulado (`dynalite`) e no Node; não testado em navegador real nem em tabela AWS real.
 - `tests/migration.test.ts` já falhava antes (precisa do arquivo `data/marmoraria_db.json`, que não está no repositório).
+
+## Importar os dados do navegador (marmoraria) para o MarmorePro
+1. No app antigo: Configurações → **Baixar backup** (gera `marmorepro-backup-AAAA-MM-DD.json`).
+2. Copie o arquivo para o computador onde o `.env` do MarmorePro está configurado (nunca para o repositório).
+3. Descubra o id da empresa de destino (mesmo valor usado nas chaves `C#{id}`).
+4. Primeiro simule (não grava, só lê o DynamoDB):
+   `npm run db:import-backup -- --file backup.json --empresa ID --dry-run`
+5. Se o relatório estiver certo, rode sem `--dry-run`.
+
+Escopos: `--escopo corte` (padrão) importa só sobras e planos, e o plano só entra se o orçamento já existir no destino com o mesmo id.
+`--escopo tudo` traz também clientes, materiais, acabamentos, serviços e orçamentos (use em empresa nova, senão pode duplicar cadastros).
+Nunca importa perfil, configurações, usuários, auditoria nem contadores. Reexecutar não duplica nem sobrescreve. O script grava no DynamoDB do `.env`, então só rode quando decidir usar a tabela real.
