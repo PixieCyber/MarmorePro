@@ -1,4 +1,4 @@
-import type { Customer, Finish, Material, ServiceItem } from '../types/index.js';
+import type { Customer, Finish, Material, Offcut, ServiceItem } from '../types/index.js';
 import { SK, SK_PREFIX } from '../database/keys.js';
 import { createEntityRepository } from './entityRepository.js';
 
@@ -36,4 +36,13 @@ export const ServicesRepository = createEntityRepository<ServiceItem>({
   sk: SK.service,
   searchFields: ['name', 'description'],
   notFoundMessage: 'Serviço não encontrado.'
+});
+
+export const OffcutsRepository = createEntityRepository<Offcut>({
+  entity: 'OFFCUT',
+  idPrefix: 'sob',
+  skPrefix: SK_PREFIX.offcut,
+  sk: SK.offcut,
+  searchFields: ['label', 'material_name', 'notes'],
+  notFoundMessage: 'Sobra não encontrada.'
 });

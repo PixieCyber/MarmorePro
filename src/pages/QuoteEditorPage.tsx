@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Calculator, Save, ArrowLeft, Sparkles, Wrench, UserPlus, X } from 'lucide-react';
 import { api, QuotePreview } from '../services/api';
 import { Customer, Material, Finish, ServiceItem, Quote, QuoteItem, PricingMethod, FreightMode, FreightDistribution } from '../types';
-import { formatCurrency, formatArea, localDateIso, errorMessage } from '../utils/formatters';
+import { formatCurrency, formatArea, localDateIso, errorMessage, formatCustomerAddress } from '../utils/formatters';
 import { PaymentPlan, PlanRow, planSum } from '../components/PaymentPlan';
 
 interface QuoteEditorPageProps {
@@ -47,7 +47,7 @@ export const QuoteEditorPage: React.FC<QuoteEditorPageProps> = ({
 
   // Pricing & Profit
   const [pricingMethod, setPricingMethod] = useState<PricingMethod>(
-    quoteToEdit?.pricing_method || 'MARGIN'
+    quoteToEdit?.pricing_method && quoteToEdit.pricing_method !== 'MANUAL' ? quoteToEdit.pricing_method : 'MARGIN'
   );
   const [profitMargin, setProfitMargin] = useState<number>(
     quoteToEdit?.profit_margin !== undefined ? quoteToEdit.profit_margin : 35
@@ -93,7 +93,7 @@ export const QuoteEditorPage: React.FC<QuoteEditorPageProps> = ({
   // Pieces / Items
   const [items, setItems] = useState<QuoteItem[]>(
     quoteToEdit?.items && quoteToEdit.items.length > 0
-      ? quoteToEdit.items
+      ? quoteToEdit.items.map((it) => (quoteToEdit.pricing_method === 'MANUAL' ? { ...it, manual_pricing: true } : it))
       : [
           {
             description: 'Soleira 92 X 5',
@@ -255,9 +255,11 @@ export const QuoteEditorPage: React.FC<QuoteEditorPageProps> = ({
 
       item.area_m2 = Math.round(singleArea * 10000) / 10000;
       item.total_area_m2 = Math.round(totalArea * 10000) / 10000;
+      if (hasManualCost(item.manual_area_m2)) { item.total_area_m2 = Number(item.manual_area_m2); item.area_m2 = Math.round((item.total_area_m2 / qty) * 10000) / 10000; }
+      const areaForMaterial = hasManualCost(item.manual_area_m2) ? Number(item.manual_area_m2) : totalArea;
       item.material_cost = hasManualCost(item.manual_material_cost)
         ? Math.round(Number(item.manual_material_cost) * 100) / 100
-        : Math.round((totalArea * (item.material_price_per_m2 || 0)) * 100) / 100;
+        : Math.round((areaForMaterial * (item.material_price_per_m2 || 0)) * 100) / 100;
 
       updated[index] = item;
       return updated;
@@ -577,6 +579,12 @@ export const QuoteEditorPage: React.FC<QuoteEditorPageProps> = ({
                     </option>
                   ))}
                 </select>
+                {customerId && (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    <strong>Endereço da obra:</strong>{' '}
+                    {formatCustomerAddress(customers.find((c) => c.id === customerId)) || 'não informado no cadastro do cliente'}
+                  </p>
+                )}
               </div>
 
               {/* Delivery Deadline */}
@@ -765,6 +773,33 @@ export const QuoteEditorPage: React.FC<QuoteEditorPageProps> = ({
                       </div>
                     </div>
 
+                    {/* Metragem informada à mão (opcional) */}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                      <span className="font-medium text-slate-700">Metragem da peça (opcional)</span>
+                      <label className="inline-flex items-center gap-2">
+                        <span className="text-slate-500">Total em m²</span>
+                        <input
+                          type="number" min="0" step="0.01" inputMode="decimal"
+                          aria-label={`Metros quadrados da peça ${idx + 1}`}
+                          placeholder={String(computedItem.total_area_m2 ?? '')}
+                          value={item.manual_area_m2 ?? ''}
+                          onChange={(e) => updateItemField(idx, 'manual_area_m2', e.target.value === '' ? null : Math.max(0, Number(e.target.value)))}
+                          className="w-24 p-2 text-xs font-mono font-bold bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-emerald-500 text-right"
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-2">
+                        <span className="text-slate-500">Total em metros lineares</span>
+                        <input
+                          type="number" min="0" step="0.01" inputMode="decimal"
+                          aria-label={`Metros lineares da peça ${idx + 1}`}
+                          value={item.manual_linear_m ?? ''}
+                          onChange={(e) => updateItemField(idx, 'manual_linear_m', e.target.value === '' ? null : Math.max(0, Number(e.target.value)))}
+                          className="w-24 p-2 text-xs font-mono font-bold bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-emerald-500 text-right"
+                        />
+                      </label>
+                      <span className="basis-full text-slate-400">Vazio = calculado pelas medidas. Valem para a peça inteira (todas as {item.quantity || 1} un.): o m² substitui a área no material e nos itens por m²; os metros lineares substituem a metragem dos acabamentos e serviços cobrados por metro.</span>
+                    </div>
+
                     {/* Valor do material: calculado (área × R$/m²) ou digitado à mão */}
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
                       <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
@@ -794,6 +829,37 @@ export const QuoteEditorPage: React.FC<QuoteEditorPageProps> = ({
                       ) : (
                         <span className="text-slate-400">Calculado: área total × preço do material por m² = {formatCurrency(computedItem.material_cost || 0)}</span>
                       )}
+                    </div>
+
+                    <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-3 py-2 text-xs ${item.manual_pricing ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white'}`}>
+                      <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={!!item.manual_pricing}
+                          onChange={(e) => {
+                            updateItemField(idx, 'manual_pricing', e.target.checked);
+                            updateItemField(idx, 'manual_price', e.target.checked ? Math.round((computedItem.total_price || 0) * 100) / 100 : null);
+                          }}
+                          className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span>Escolher preço manualmente (sem lucro automático nesta peça)</span>
+                      </label>
+                      {item.manual_pricing && (<>
+                        <label className="inline-flex items-center gap-2 font-medium text-slate-700">
+                          <span>Preço de venda da peça (R$)</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            inputMode="decimal"
+                            aria-label={`Preço de venda da peça ${idx + 1}`}
+                            value={item.manual_price ?? computedItem.total_price ?? 0}
+                            onChange={(e) => updateItemField(idx, 'manual_price', e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)))}
+                            className="w-32 p-2 text-xs font-mono font-bold bg-white border border-emerald-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-emerald-500 text-right"
+                          />
+                        </label>
+                        <span className="text-slate-500">Custo da peça: {formatCurrency(computedItem.total_cost || 0)} · vale para todas as {item.quantity || 1} un.</span>
+                      </>)}
                     </div>
 
                     {/* Finishes and Services Buttons & Tags */}
@@ -841,16 +907,22 @@ export const QuoteEditorPage: React.FC<QuoteEditorPageProps> = ({
                     {/* Active Finishes & Services tags preview */}
                     {((item.finishes && item.finishes.length > 0) || (item.services && item.services.length > 0)) && (
                       <div className="flex flex-wrap gap-1.5 pt-1">
-                        {item.finishes?.map((f, fi) => (
+                        {item.finishes?.map((sel, fi) => {
+                          const f = computedItem.finishes?.[fi] ?? sel;
+                          return (
                           <span key={fi} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] text-slate-700">
-                            <span>✨ {f.name} ({f.quantity} {f.unit} - {formatCurrency(f.total)})</span>
+                            <span>✨ {f.name} ({f.applied_quantity ?? f.quantity} {f.unit} - {formatCurrency(f.total)})</span>
                           </span>
-                        ))}
-                        {item.services?.map((s, si) => (
+                          );
+                        })}
+                        {item.services?.map((sel, si) => {
+                          const s = computedItem.services?.[si] ?? sel;
+                          return (
                           <span key={si} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] text-slate-700">
-                            <span>🔧 {s.name} ({s.quantity} {s.unit} - {formatCurrency(s.total)})</span>
+                            <span>🔧 {s.name} ({s.applied_quantity ?? s.quantity} {s.unit} - {formatCurrency(s.total)})</span>
                           </span>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -1013,7 +1085,12 @@ export const QuoteEditorPage: React.FC<QuoteEditorPageProps> = ({
               <Calculator className="w-4 h-4 text-emerald-600" />
             </h4>
 
+            <p className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600">
+              A margem/markup vale para as peças normais. Para fixar o preço de uma peça, marque <b>"Escolher preço manualmente"</b> no cartão dela.
+            </p>
+
             {/* Mode Tabs */}
+            <>
             <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-lg">
               <button
                 type="button"
@@ -1039,41 +1116,42 @@ export const QuoteEditorPage: React.FC<QuoteEditorPageProps> = ({
               <div>
                 <div className="flex justify-between text-xs font-medium text-slate-700 mb-1">
                   <span>Margem Desejada:</span>
-                  <span className="font-mono font-bold text-emerald-700">{profitMargin}%</span>
+                  <span className="font-mono font-bold text-emerald-700">{profitMargin}% <span className="font-normal text-slate-500">(= lucro de {Math.round((Number(profitMargin) / (100 - Number(profitMargin))) * 100)}% sobre o custo)</span></span>
                 </div>
                 <input
                   type="range"
                   min="5"
-                  max="70"
+                  max="95"
                   step="1"
                   value={profitMargin}
                   onChange={(e) => setProfitMargin(Number(e.target.value))}
                   className="w-full accent-emerald-600 cursor-pointer"
                 />
                 <p className="text-[10px] text-slate-500 mt-1">
-                  Fórmula oficial: <code>Preço = Custo / (1 - Margem/100)</code>
+                  Fórmula oficial: <code>Preço = Custo / (1 - Margem/100)</code>. Margem de 80% sobre a venda = lucro de 400% sobre o custo (preço 5x o custo).
                 </p>
               </div>
             ) : (
               <div>
                 <div className="flex justify-between text-xs font-medium text-slate-700 mb-1">
                   <span>Fator de Markup:</span>
-                  <span className="font-mono font-bold text-emerald-700">{markupFactor}x</span>
+                  <span className="font-mono font-bold text-emerald-700">{markupFactor}x <span className="font-normal text-slate-500">(lucro de {Math.round((Number(markupFactor) - 1) * 100)}% sobre o custo)</span></span>
                 </div>
                 <input
                   type="range"
                   min="1.1"
-                  max="3.0"
+                  max="5"
                   step="0.05"
                   value={markupFactor}
                   onChange={(e) => setMarkupFactor(Number(e.target.value))}
                   className="w-full accent-emerald-600 cursor-pointer"
                 />
                 <p className="text-[10px] text-slate-500 mt-1">
-                  Fórmula: <code>Preço = Custo × Markup</code>
+                  Fórmula: <code>Preço = Custo × Markup</code>. Markup 5x = lucro de 400% sobre o custo.
                 </p>
               </div>
             )}
+            </>
           </div>
 
           <PaymentPlan

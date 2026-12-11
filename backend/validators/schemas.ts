@@ -62,6 +62,19 @@ export const materialSchema = z.object({
   price_per_m2: money,
   active: z.boolean().optional()
 });
+export const offcutSchema = z.object({
+  label: requiredText(80),
+  material_name: text(120).optional(),
+  width_mm: z.number().int().positive().max(20_000),
+  height_mm: z.number().int().positive().max(20_000),
+  qty: z.number().int().min(0).max(100),
+  grain: z.enum(['horizontal', 'vertical', 'none']),
+  notes: longText(300).optional()
+});
+export const listOffcutsQuery = paginationQuery.extend({ query: text(80).optional() });
+export const consumeOffcutsSchema = z.object({
+  items: z.array(z.object({ id: id, qty: z.number().int().positive().max(100) })).min(1).max(50)
+});
 export const finishSchema = z.object({
   name: requiredText(120),
   pricing_type: pricingTypeSchema,
@@ -108,6 +121,10 @@ export const quoteItemSchema = z.object({
   material_price_per_m2: money.optional(),
   /** Valor TOTAL do material da peça digitado à mão (substitui área × preço/m²). Vazio = calculado. */
   manual_material_cost: money.nullable().optional(),
+  manual_pricing: z.boolean().optional(),
+  manual_price: money.nullable().optional(),
+  manual_area_m2: z.number().finite().min(0).max(100000).nullable().optional(),
+  manual_linear_m: z.number().finite().min(0).max(100000).nullable().optional(),
   finishes: z.array(selectedFinish).max(30).optional().default([]),
   services: z.array(selectedService).max(30).optional().default([]),
   cutting_cost: money.optional(),
@@ -136,7 +153,7 @@ export const installationDetailsSchema = z
   .optional();
 
 const pricingFields = {
-  pricing_method: z.enum(['MARGIN', 'MARKUP']).optional(),
+  pricing_method: z.enum(['MARGIN', 'MARKUP', 'MANUAL']).optional(),
   profit_margin: z.number().min(0).lt(100).optional(),
   markup_factor: z.number().gt(0).max(100).optional(),
   freight_mode: z.enum(['FIXO', 'POR_KM', 'MANUAL']).optional(),
@@ -215,6 +232,62 @@ export const updateInstallationSchema = z
   })
   .partial();
 export const listInstallationsQuery = paginationQuery.extend({ status: installationStatusSchema.optional(), from: isoDate.optional(), to: isoDate.optional() });
+
+// ---------------------------------------------------------------- plano de corte
+export const cuttingPlanSchema = z.object({
+  config: z.object({
+    sheet_width_cm: z.number().finite().positive().max(2000),
+    sheet_height_cm: z.number().finite().positive().max(2000),
+    kerf_mm: z.number().finite().min(0).max(50),
+    trim_mm: z.number().finite().min(0).max(500),
+    algorithm: z.enum(['auto', 'area', 'ladoCurto', 'ladoLongo']),
+    grain: z.enum(['horizontal', 'vertical', 'none']).optional(),
+    stock_deducted: z.boolean().optional(),
+    price_per_m2: money.optional(),
+    manual_layout: z
+      .record(
+        z.string().max(200),
+        z.object({
+          sheet: z.number().int().min(1).max(1000),
+          x: z.number().int().min(0).max(40_000),
+          y: z.number().int().min(0).max(40_000),
+          rotated: z.boolean()
+        })
+      )
+      .optional(),
+    extra_sheets: z
+      .array(
+        z.object({
+          id: id,
+          label: text(60),
+          width_mm: z.number().int().positive().max(20_000),
+          height_mm: z.number().int().positive().max(20_000),
+          qty: z.number().int().positive().max(100),
+          grain: z.enum(['horizontal', 'vertical', 'none']),
+          stock_id: id.optional()
+        })
+      )
+      .max(30)
+      .optional()
+  }),
+  pieces: z
+    .array(
+      z.object({
+        id: id,
+        label: text(120),
+        width: z.number().int().positive().max(20_000),
+        height: z.number().int().positive().max(20_000),
+        qty: z.number().int().positive().max(500),
+        rotate: z.boolean(),
+        edges: z.array(z.enum(['top', 'bottom', 'left', 'right'])).max(4).optional(),
+        cutouts: z.array(z.object({ kind: z.enum(['cuba', 'cooktop', 'outro']), qty: z.number().int().positive().max(50) })).max(10).optional()
+      })
+    )
+    .max(300),
+  sheet_count: z.number().int().min(0).max(1000),
+  utilization: z.number().finite().min(0).max(1)
+});
+export const listCuttingPlansQuery = paginationQuery;
 
 // ---------------------------------------------------------------- configurações
 const logoField = z

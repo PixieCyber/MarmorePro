@@ -416,9 +416,40 @@ function route(method: string, path: string, qp: URLSearchParams, b: Json): unkn
   if (path === '/settings' && method === 'PUT') {
     need('settings:write'); Object.assign(company, b.company || {}); Object.assign(settings, b.settings || {}); logAudit('CONFIGURACOES_ALTERADAS', 'settings', CO); return { company, settings };
   }
+  // plano de corte e sobras (demonstração: ficam só na memória do navegador)
+  if (path === '/offcuts' && method === 'GET') { need('quotes:read'); return { items: demoOffcuts }; }
+  if (path === '/offcuts' && method === 'POST') {
+    need('quotes:write'); const o = { id: uid('off'), qty: 1, ...b, created_at: new Date().toISOString() }; demoOffcuts.push(o); return o;
+  }
+  if (path === '/offcuts/consume' && method === 'POST') {
+    need('quotes:write');
+    return ((b.items || []) as { id: string; qty: number }[]).map((it) => {
+      const o = demoOffcuts.find((x) => x.id === it.id); if (!o) throw new HttpErr(404, 'Sobra não encontrada.');
+      o.qty = Math.max(0, Number(o.qty) - it.qty); return o;
+    });
+  }
+  if ((m = path.match(/^\/offcuts\/([^/]+)$/))) {
+    need('quotes:write'); const i = demoOffcuts.findIndex((x) => x.id === m![1]); if (i < 0) throw new HttpErr(404, 'Sobra não encontrada.');
+    if (method === 'PUT') { Object.assign(demoOffcuts[i], b); return demoOffcuts[i]; }
+    if (method === 'DELETE') { demoOffcuts.splice(i, 1); return { message: 'Sobra excluída.' }; }
+  }
+  if (path === '/cutting-plans' && method === 'GET') { need('quotes:read'); return { items: [...demoPlans.values()] }; }
+  if ((m = path.match(/^\/quotes\/([^/]+)\/cutting-plan$/))) {
+    const q = quotes.find((x) => x.id === m![1]);
+    if (method === 'GET') { need('quotes:read'); return demoPlans.get(m[1]) ?? null; }
+    need('quotes:write'); if (!q) throw new HttpErr(404, 'Orçamento não encontrado.');
+    if (method === 'PUT') {
+      const plan = { ...b, quote_id: q.id, quote_number: q.quote_number, customer_id: q.customer_id, created_at: demoPlans.get(q.id)?.created_at ?? new Date().toISOString(), updated_at: new Date().toISOString() };
+      demoPlans.set(q.id, plan); return plan;
+    }
+    if (method === 'DELETE') { demoPlans.delete(q.id); return { message: 'Plano excluído.' }; }
+  }
   if (path === '/audit-logs') { need('audit:read'); return page(audit.slice(0, 200)); }
   throw new HttpErr(404, `Rota não encontrada: ${method} ${path}`);
 }
+
+const demoOffcuts: Record<string, any>[] = [];
+const demoPlans = new Map<string, Record<string, any>>();
 
 export function installMockServer() {
   const realFetch = window.fetch.bind(window);

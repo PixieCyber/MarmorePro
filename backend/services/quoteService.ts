@@ -14,7 +14,7 @@ import { addDays, buildSchedule, defaultSchedule, reconcileSchedule, todayIso, t
 import { calculateFullQuote, type QuoteCalculationParams } from './quoteCalculator.js';
 
 export interface PricingInput {
-  pricing_method?: 'MARGIN' | 'MARKUP';
+  pricing_method?: 'MARGIN' | 'MARKUP' | 'MANUAL';
   profit_margin?: number;
   markup_factor?: number;
   freight_mode?: 'FIXO' | 'POR_KM' | 'MANUAL';
@@ -443,6 +443,10 @@ export const QuoteService = {
         thickness_cm: it.thickness_cm,
         material_price_per_m2: it.material_price_per_m2,
         manual_material_cost: it.manual_material_cost ?? null,
+        manual_pricing: it.manual_pricing === true,
+        manual_price: it.manual_price ?? null,
+        manual_area_m2: it.manual_area_m2 ?? null,
+        manual_linear_m: it.manual_linear_m ?? null,
         finishes: it.finishes.map((f) => ({ finish_id: f.finish_id, price: f.price, quantity: f.quantity })),
         services: it.services.map((s) => ({ service_id: s.service_id, price: s.price, quantity: s.quantity })),
         cutting_cost: it.cutting_cost,

@@ -30,9 +30,23 @@ function localApi(mode: string): Plugin {
   };
 }
 
+/** Gera /precache.json com todos os arquivos de /assets, para o service worker guardar tudo (inclusive o que carrega sob demanda). */
+function precacheList(): Plugin {
+  return {
+    name: 'marmorepro-precache-list',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const files = Object.keys(bundle)
+        .filter((f) => f.startsWith('assets/') && /\.(js|css|woff2?|svg|png)$/.test(f))
+        .map((f) => `/${f}`);
+      this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify(files) });
+    }
+  };
+}
+
 export default defineConfig(({ mode }) => ({
   base: mode === 'demo' ? './' : '/',
-  plugins: [react(), tailwindcss(), localApi(mode)],
+  plugins: [react(), tailwindcss(), localApi(mode), ...(mode === 'demo' ? [] : [precacheList()])],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   build: {
     sourcemap: false,

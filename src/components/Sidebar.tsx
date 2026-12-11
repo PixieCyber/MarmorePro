@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { DollarSign, FileText, Layers, LayoutDashboard, LogOut, PlusCircle, Settings, ShieldCheck, Sparkles, Truck, UserCog, Users, Wrench, X } from 'lucide-react';
+import { Boxes, DollarSign, FileText, Scissors, Layers, LayoutDashboard, LogOut, PlusCircle, Settings, ShieldCheck, Sparkles, Truck, UserCog, Users, Wrench, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { logoUrl } from '../assets';
 
@@ -19,6 +19,8 @@ export const Sidebar: React.FC<Props> = ({ open, onClose }) => {
     { to: '/', label: 'Painel', icon: LayoutDashboard, show: can('dashboard:read'), end: true },
     { to: '/orcamentos', label: 'Orçamentos', icon: FileText, show: can('quotes:read') },
     { to: '/clientes', label: 'Clientes', icon: Users, show: can('customers:read') },
+    { to: '/planos-de-corte', label: 'Planos de corte', icon: Scissors, show: can('quotes:read') },
+    { to: '/estoque-de-sobras', label: 'Estoque de sobras', icon: Boxes, show: can('quotes:read') },
     { to: '/materiais', label: 'Materiais', icon: Layers, show: can('catalog:read') },
     { to: '/acabamentos', label: 'Acabamentos', icon: Sparkles, show: can('catalog:read') },
     { to: '/servicos', label: 'Serviços', icon: Wrench, show: can('catalog:read') },

@@ -37,6 +37,10 @@ export interface RawItemInput {
   thickness_cm?: number;
   material_price_per_m2?: number;
   manual_material_cost?: number | null;
+  manual_pricing?: boolean;
+  manual_price?: number | null;
+  manual_area_m2?: number | null;
+  manual_linear_m?: number | null;
   finishes?: { finish_id: string; price?: number; quantity?: number }[];
   services?: { service_id: string; price?: number; quantity?: number }[];
   cutting_cost?: number;
@@ -96,6 +100,10 @@ export function resolveItems(items: RawItemInput[], lookup: CatalogLookup, opts:
       thickness_cm: it.thickness_cm,
       material_price_per_m2: it.material_price_per_m2 && it.material_price_per_m2 > 0 ? it.material_price_per_m2 : (material?.price_per_m2 ?? 0),
       manual_material_cost: it.manual_material_cost ?? null,
+      manual_pricing: it.manual_pricing === true,
+      manual_price: it.manual_price ?? null,
+      manual_area_m2: it.manual_area_m2 ?? null,
+      manual_linear_m: it.manual_linear_m ?? null,
       finishes,
       services,
       cutting_cost: it.cutting_cost,

@@ -38,6 +38,14 @@ export interface PieceInput {
   material_price_per_m2: number;
   /** Valor total do material digitado manualmente; quando informado, ignora área × preço/m². */
   manual_material_cost?: number | null;
+  /** Peça com preço manual: o lucro (margem/markup) não é aplicado a ela. */
+  manual_pricing?: boolean;
+  /** Preço de venda total da peça digitado à mão (peça manual). Vazio = igual ao custo. */
+  manual_price?: number | null;
+  /** Área total (m²) da peça informada à mão; substitui comprimento × largura × quantidade. */
+  manual_area_m2?: number | null;
+  /** Metros lineares totais da peça informados à mão; usados nos acabamentos/serviços cobrados por metro. */
+  manual_linear_m?: number | null;
   finishes?: ItemFinishSelected[];
   services?: ItemServiceSelected[];
   cutting_cost?: number;
@@ -70,6 +78,13 @@ const PPM = 1_000_000;
 
 export const roundCurrency = (value: number): number => roundTo(value, 2);
 export const roundArea = (value: number): number => roundTo(value, 4);
+
+/** Número ≥ 0 informado, ou null quando vazio/inválido. */
+const optional = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
 
 const nonNeg = (v: unknown): number => {
   const n = Number(v);
@@ -105,11 +120,12 @@ function materialCostCents(areaUnits: number, pricePerM2: number): number {
 type Chargeable = { pricing_type: string; price: number; quantity: number };
 
 /** Total (em centavos) de um acabamento/serviço selecionado. */
-function chargeCents(c: Chargeable, length_cm: number, totalAreaUnits: number, pieceQty: number): number {
+function chargeCents(c: Chargeable, length_cm: number, totalAreaUnits: number, pieceQty: number, linearM: number | null): number {
   const price = toCents(nonNeg(c.price));
   const qty = c.quantity > 0 ? c.quantity : 1;
   switch (c.pricing_type) {
     case 'POR_METRO':
+      if (linearM !== null) return mulDivRound(toScaled(linearM, 3), price, 1000);
       if (c.quantity > 0) return mulDivRound(toScaled(c.quantity, 3), price, 1000);
       // sem metragem informada: usa o comprimento da peça × quantidade de peças
       return mulDivRound(toScaled((length_cm / 100) * pieceQty, 3), price, 1000);
@@ -122,17 +138,30 @@ function chargeCents(c: Chargeable, length_cm: number, totalAreaUnits: number, p
   }
 }
 
+/** Medida efetivamente cobrada de um acabamento/serviço (m, m² ou unidades). */
+function appliedQuantity(c: Chargeable, length_cm: number, totalAreaUnits: number, pieceQty: number, linearM: number | null): number {
+  switch (c.pricing_type) {
+    case 'POR_METRO':
+      return linearM !== null ? linearM : c.quantity > 0 ? c.quantity : Math.round((length_cm / 100) * pieceQty * 1000) / 1000;
+    case 'POR_M2':
+      return totalAreaUnits / AREA_SCALE;
+    default:
+      return c.quantity > 0 ? c.quantity : 1;
+  }
+}
+
 function priceItems<T extends Chargeable & { total: number }>(
   list: T[] = [],
   length_cm: number,
   totalAreaUnits: number,
-  pieceQty: number
+  pieceQty: number,
+  linearM: number | null = null
 ): { list: T[]; totalCents: number } {
   let totalCents = 0;
   const out = list.map((entry) => {
-    const cents = chargeCents(entry, length_cm, totalAreaUnits, pieceQty);
+    const cents = chargeCents(entry, length_cm, totalAreaUnits, pieceQty, linearM);
     totalCents += cents;
-    return { ...entry, total: fromCents(cents) };
+    return { ...entry, applied_quantity: appliedQuantity(entry, length_cm, totalAreaUnits, pieceQty, linearM), total: fromCents(cents) };
   });
   return { list: out, totalCents };
 }
@@ -215,6 +244,8 @@ export function calculateFullQuote(params: QuoteCalculationParams) {
   let labor = toCents(nonNeg(labor_cost_global));
   let other = toCents(nonNeg(other_cost_global));
   let itemFreightTotal = 0;
+  let manualItemsSale = 0;
+  let manualItemsCost = 0;
   let areaUnitsTotal = 0;
 
   const processedItems = items.map((item, idx) => {
@@ -225,15 +256,17 @@ export function calculateFullQuote(params: QuoteCalculationParams) {
     const pricePerM2 = nonNeg(item.material_price_per_m2);
 
     const singleUnits = pieceAreaUnits(length_cm, width_cm);
-    const totalUnits = Math.round(singleUnits * qty);
+    const typedArea = optional(item.manual_area_m2);
+    const typedLinear = optional(item.manual_linear_m);
+    const totalUnits = typedArea !== null ? Math.round(typedArea * AREA_SCALE) : Math.round(singleUnits * qty);
     areaUnitsTotal += totalUnits;
 
     const manualMaterial = item.manual_material_cost !== null && item.manual_material_cost !== undefined && Number.isFinite(Number(item.manual_material_cost)) && Number(item.manual_material_cost) >= 0
       ? Number(item.manual_material_cost)
       : null;
     const itemMaterial = manualMaterial !== null ? toCents(manualMaterial) : materialCostCents(totalUnits, pricePerM2);
-    const fin = priceItems(item.finishes as (ItemFinishSelected[] | undefined), length_cm, totalUnits, qty);
-    const srv = priceItems(item.services as (ItemServiceSelected[] | undefined), length_cm, totalUnits, qty);
+    const fin = priceItems(item.finishes as (ItemFinishSelected[] | undefined), length_cm, totalUnits, qty, typedLinear);
+    const srv = priceItems(item.services as (ItemServiceSelected[] | undefined), length_cm, totalUnits, qty, typedLinear);
     const itemCutting = toCents(nonNeg(item.cutting_cost));
     const itemInstall = toCents(nonNeg(item.installation_cost));
     const itemLabor = toCents(nonNeg(item.labor_cost));
@@ -241,7 +274,19 @@ export function calculateFullQuote(params: QuoteCalculationParams) {
     const itemFreight = perPiece(idx);
 
     const itemCost = itemMaterial + fin.totalCents + srv.totalCents + itemCutting + itemInstall + itemLabor + itemFreight + itemOther;
-    const sale = profitCents(itemCost, pricing_method, profit_margin, markup_factor);
+    const typedPrice = item.manual_price !== null && item.manual_price !== undefined && Number.isFinite(Number(item.manual_price)) && Number(item.manual_price) >= 0
+      ? Number(item.manual_price)
+      : null;
+    // Peça manual (ou método MANUAL antigo): sem lucro automático. As demais seguem a margem/markup.
+    const isManual = item.manual_pricing === true || pricing_method === 'MANUAL';
+    const sale = isManual
+      ? { saleCents: typedPrice !== null ? toCents(typedPrice) : itemCost, profitCents: 0 }
+      : profitCents(itemCost, pricing_method, profit_margin, markup_factor);
+    if (isManual) {
+      sale.profitCents = sale.saleCents - itemCost;
+      manualItemsSale += sale.saleCents;
+      manualItemsCost += itemCost;
+    }
 
     material += itemMaterial;
     finishing += fin.totalCents;
@@ -258,10 +303,14 @@ export function calculateFullQuote(params: QuoteCalculationParams) {
       length_cm,
       width_cm,
       thickness_cm,
-      area_m2: singleUnits / AREA_SCALE,
+      area_m2: totalUnits / qty / AREA_SCALE,
+      manual_area_m2: typedArea,
+      manual_linear_m: typedLinear,
       total_area_m2: totalUnits / AREA_SCALE,
       material_price_per_m2: pricePerM2,
       manual_material_cost: manualMaterial,
+      manual_pricing: isManual,
+      manual_price: isManual && item.manual_price !== null && item.manual_price !== undefined ? Number(item.manual_price) : null,
       finishes: fin.list,
       services: srv.list,
       material_cost: fromCents(itemMaterial),
@@ -282,7 +331,13 @@ export function calculateFullQuote(params: QuoteCalculationParams) {
   const itemsCost = material + finishing + service + cutting + installation + labor + other;
   // PECA: frete já está dentro do custo de cada peça → soma aqui. GLOBAL: soma o frete único.
   const quoteTotalCost = itemsCost + (freight_distribution === 'GLOBAL' ? quoteFreight : itemFreightTotal);
-  const total = profitCents(quoteTotalCost, pricing_method, profit_margin, markup_factor);
+  // Peças manuais entram pelo preço digitado; o restante (peças automáticas + custos globais) recebe margem/markup.
+  const automaticCost = quoteTotalCost - manualItemsCost;
+  const automaticSale = pricing_method === 'MANUAL'
+    ? automaticCost
+    : profitCents(automaticCost, pricing_method, profit_margin, markup_factor).saleCents;
+  const totalSale = manualItemsSale + automaticSale;
+  const total = { saleCents: totalSale, profitCents: totalSale - quoteTotalCost };
 
   return {
     items: processedItems,

@@ -61,15 +61,20 @@ export function summarize(q: QuoteCore): QuoteSummary {
 }
 
 export const QuotesRepository = {
-  /** Número sequencial atômico por empresa/ano (ADD em item contador). */
+  /**
+   * Número sequencial automático por ano, sem repetição: avança o contador e, por segurança
+   * (backup restaurado, contador desatualizado), nunca devolve um número já usado por outro orçamento.
+   */
   async nextNumber(companyId: string, year: number): Promise<string> {
-    const res = await updateItem({
-      key: { PK: companyPK(companyId), SK: SK.counter(year) },
-      update: 'ADD seq :one SET #t = :t',
-      names: { '#t': '_type' },
-      values: { ':one': 1, ':t': 'COUNTER' }
-    });
-    return `ORC-${year}-${String(res?.seq ?? 1).padStart(3, '0')}`;
+    const prefix = `ORC-${year}-`;
+    const used = new Set((await this.listRange(companyId)).map((q) => q.quote_number));
+    const key = { PK: companyPK(companyId), SK: SK.counter(year) };
+    for (let guard = 0; guard < 10_000; guard++) {
+      const res = await updateItem({ key, update: 'ADD seq :one SET #t = :t', names: { '#t': '_type' }, values: { ':one': 1, ':t': 'COUNTER' } });
+      const number = `${prefix}${String(res?.seq ?? 1).padStart(3, '0')}`;
+      if (!used.has(number)) return number;
+    }
+    throw new Error('Não foi possível gerar um número de orçamento livre.');
   },
 
   /** Garante que o contador esteja ao menos em `min` (usado na migração). */

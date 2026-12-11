@@ -17,6 +17,10 @@ import { InstallationsPage } from './pages/InstallationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AuditPage } from './pages/AuditPage';
 import { UsersPage } from './pages/UsersPage';
+import { CuttingPlanPage } from './pages/CuttingPlanPage';
+import { CuttingPlansListPage } from './pages/CuttingPlansListPage';
+import { OffcutsPage } from './pages/OffcutsPage';
+import { PwaBanner } from './components/PwaBanner';
 import { api } from './services/api';
 import type { Quote } from './types';
 
@@ -59,6 +63,7 @@ const Layout: React.FC = () => {
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[200] focus:rounded focus:bg-white focus:px-3 focus:py-2">Ir para o conteúdo</a>
       <div className="no-print"><Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} /></div>
       <div className="flex min-h-screen flex-col lg:pl-72">
+        <PwaBanner />
         <TopBar onOpenMenu={() => setMenuOpen(true)} />
         <main id="conteudo" className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
           <Suspense fallback={<Spinner />}><Outlet /></Suspense>
@@ -88,6 +93,8 @@ const QuoteViewRoute: React.FC = () => {
   const navigate = useNavigate();
   return <QuoteLoader>{(q) => <PrintableQuote quote={q} company={q.company ?? company} onBack={() => navigate('/orcamentos')} />}</QuoteLoader>;
 };
+
+const CuttingPlanRoute: React.FC = () => <QuoteLoader>{(q) => <CuttingPlanPage quote={q} />}</QuoteLoader>;
 
 const QuoteEditRoute: React.FC = () => {
   const navigate = useNavigate();
@@ -164,6 +171,9 @@ export default function App() {
                 <Route element={<RequirePermission permission="quotes:write" />}>
                   <Route path="/orcamentos/novo" element={<QuoteNewRoute />} />
                   <Route path="/orcamentos/:id/editar" element={<QuoteEditRoute />} />
+                  <Route path="/orcamentos/:id/plano-de-corte" element={<CuttingPlanRoute />} />
+                  <Route path="/planos-de-corte" element={<CuttingPlansListPage />} />
+                  <Route path="/estoque-de-sobras" element={<OffcutsPage />} />
                 </Route>
                 <Route element={<RequirePermission permission="customers:read" />}><Route path="/clientes" element={<CustomersRoute />} /></Route>
                 <Route element={<RequirePermission permission="catalog:read" />}>

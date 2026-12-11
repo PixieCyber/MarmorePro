@@ -107,3 +107,22 @@ export const localDateIso = (offsetDays = 0): string => {
 /** Extrai a mensagem de qualquer valor capturado em um catch (evita `catch (e: any)`). */
 export const errorMessage = (err: unknown, fallback = 'Ocorreu um erro inesperado.'): string =>
   err instanceof Error && err.message ? err.message : fallback;
+
+interface AddressParts {
+  address?: string;
+  number?: string;
+  complement?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
+}
+
+/** Endereço em uma linha: "Rua A, 10, apto 2 - Centro - Cidade/UF - CEP 00000-000". Vazio se não houver nada. */
+export function formatCustomerAddress(c?: AddressParts | null): string {
+  if (!c) return '';
+  const rua = [c.address, c.number, c.complement].map((v) => v?.trim()).filter(Boolean).join(', ');
+  const cidade = c.city?.trim() ? `${c.city.trim()}${c.state?.trim() ? '/' + c.state.trim() : ''}` : '';
+  const cep = c.zip_code?.trim() ? `CEP ${c.zip_code.trim()}` : '';
+  return [rua, c.neighborhood?.trim(), cidade, cep].filter(Boolean).join(' - ');
+}
